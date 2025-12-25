@@ -6,9 +6,12 @@ import numpy as np
 from importlib_resources import files
 from nle import nethack
 from minihack.envs import register
-from minihack import LevelGenerator, MiniHackNavigation
+from minihack.level_generator import LevelGenerator
+from minihack.navigation import MiniHackNavigation
 
-LEVELS_PATH = files("minihack.dat").joinpath("boxoban-levels-master")
+LEVELS_PATH = (
+    files("minihack").joinpath("dat").joinpath("boxoban-levels-master")
+)
 # The agent can only move towards 4 cardinal directions (instead of default 8)
 MOVE_ACTIONS = tuple(nethack.CompassCardinalDirection)
 
@@ -43,11 +46,11 @@ class BoxoHack(MiniHackNavigation):
         self._flags = tuple(kwargs.pop("flags", []))
         try:
             self._levels = load_boxoban_levels(cur_levels_path)
-        except FileNotFoundError:
+        except FileNotFoundError as e:
             raise ModuleNotFoundError(
                 "To use Boxoban environments, please download maps using "
                 "the minihack/scripts/download_boxoban_levels.py script."
-            )
+            ) from e
 
         self._reward_shaping_coefficient = kwargs.pop(
             "reward_shaping_coefficient", 0
@@ -56,6 +59,7 @@ class BoxoHack(MiniHackNavigation):
         super().__init__(
             *args, des_file=self.get_lvl_gen().get_des(), **kwargs
         )
+        self._goal_pos_set = None
 
     def get_env_map(self, level):
         info = {"fountains": [], "boulders": []}
@@ -90,14 +94,18 @@ class BoxoHack(MiniHackNavigation):
         lvl_gen.set_start_pos(info["player"])
         return lvl_gen
 
-    def reset(self, options=dict(wizkit_items=None)):
+    def reset(self, *args, **kwargs):
         self.update(self.get_lvl_gen().get_des())
-        initial_obs = super().reset(options=options)
+        if "options" not in kwargs:
+            kwargs["options"] = dict(wizkit_items=None)
+        initial_obs = super().reset(*args, **kwargs)
         self._goal_pos_set = self._object_positions(self.last_observation, "{")
         return initial_obs
 
     def _is_episode_end(self, observation):
         # If every boulder is on a fountain, we're done
+        if self._goal_pos_set is None:
+            return self.StepStatus.RUNNING
         if self._goal_pos_set == self._object_positions(observation, "`"):
             return self.StepStatus.TASK_SUCCESSFUL
         else:

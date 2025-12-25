@@ -4,7 +4,7 @@ import os
 import zipfile
 from importlib_resources import files
 
-DESTINATION_PATH = files("minihack.dat")
+DESTINATION_PATH = files("minihack").joinpath("dat")
 BOXOBAN_REPO_URL = (
     "https://github.com/deepmind/boxoban-levels/archive/refs/heads/master.zip"
 )
@@ -14,7 +14,7 @@ def download_boxoban_levels():
     print("Downloading Boxoban levels...")
     os.system(
         f"wget -c --read-timeout=5 --tries=0 "
-        f'"{BOXOBAN_REPO_URL}" -P {DESTINATION_PATH}'
+        f"{BOXOBAN_REPO_URL!r} -P {DESTINATION_PATH}"
     )
     print("Boxoban levels downloaded, unpacking...")
 

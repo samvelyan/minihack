@@ -6,6 +6,7 @@ import random
 import sys
 import tempfile
 
+import shutil
 import gymnasium as gym
 import numpy as np
 import pytest
@@ -13,6 +14,9 @@ import pytest
 import minihack
 import nle
 from nle import nethack
+
+from minihack.scripts.download_boxoban_levels import download_boxoban_levels
+from minihack.envs.boxohack import LEVELS_PATH
 
 
 def get_minihack_env_ids():
@@ -163,7 +167,8 @@ class TestGymEnvRollout:
             assert os.path.exists(
                 os.path.join(
                     savedir,
-                    "nle.%i.0.ttyrec%i.bz2" % (os.getpid(), nethack.TTYREC_VERSION),
+                    "nle.%i.0.ttyrec%i.bz2"
+                    % (os.getpid(), nethack.TTYREC_VERSION),
                 )
             )
             assert os.path.exists(
@@ -290,12 +295,16 @@ class TestRoomReward:
         _, _ = env.reset()
 
         for _ in range(4):
-            _, reward, done, _, _ = env.step(env.unwrapped.actions.index(ord("j")))
+            _, reward, done, _, _ = env.step(
+                env.unwrapped.actions.index(ord("j"))
+            )
             assert reward == 0.0
             assert not done
 
         for _ in range(3):
-            _, reward, done, _, _ = env.step(env.unwrapped.actions.index(ord("l")))
+            _, reward, done, _, _ = env.step(
+                env.unwrapped.actions.index(ord("l"))
+            )
             assert reward == 0.0
             assert not done
 
@@ -304,3 +313,32 @@ class TestRoomReward:
 
         assert done
         assert reward == 1.0
+
+
+@pytest.mark.parametrize(
+    "env_name",
+    [
+        "MiniHack-Boxoban-Unfiltered-v0",
+        "MiniHack-Boxoban-Medium-v0",
+        "MiniHack-Boxoban-Hard-v0",
+    ],
+)
+class TestBoxoban:
+    @pytest.fixture(autouse=True)
+    def setup_boxoban_levels(self):
+        self.levels_downloaded = False
+        if not os.path.isdir(LEVELS_PATH):
+            download_boxoban_levels()
+            self.levels_downloaded = True
+
+        yield
+
+        if self.levels_downloaded and os.path.isdir(LEVELS_PATH):
+            shutil.rmtree(LEVELS_PATH)
+
+    def test_boxoban_init(self, env_name):
+        env = gym.make(env_name)
+        env.reset()
+        for _ in range(5):
+            env.step(env.action_space.sample())
+        env.close()
